@@ -5,4 +5,3 @@ def register():
         "action_text": "Connection status",
         "run": lambda: "The live updater checks GitHub once every 60 seconds. Module refresh in JARVIS runs independently.",
     }
-}
