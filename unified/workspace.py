@@ -1498,11 +1498,11 @@ class Jarvis:
      delta=f"{av-bv:+g}"
     except (ValueError,TypeError):delta="რიცხვითი შედარება შეუძლებელია"
     compare_rows.append((b[0],b[2] or "",b[1],a[1],delta,b[3],a[3]))
+  safe=lambda x:html.escape(str("" if x is None else x))
   comparison_html="".join(f'<tr><td>{safe(r[0])}</td><td>{safe(r[1])}</td><td>{safe(r[2])}</td><td>{safe(r[3])}</td><td>{safe(r[4])}</td><td>{safe(r[5])}</td><td>{safe(r[6])}</td></tr>' for r in compare_rows) or '<tr><td colspan="7">ერთსა და იმავე პარამეტრზე Before repair და After repair ჩანაწერები არ მოიძებნა.</td></tr>'
 
   target=filedialog.asksaveasfilename(defaultextension=".html",filetypes=[("HTML report","*.html")],initialfile=f"JARVIS_Diagnostic_{ident}.html")
   if not target:return
-  safe=lambda x:html.escape(str(x or ""))
   body=f"""<!doctype html><html lang="ka"><meta charset="utf-8"><title>JARVIS Diagnostic Report</title>
   <style>body{{font-family:Arial,sans-serif;max-width:850px;margin:40px auto;color:#172536}}h1{{color:#087da5}}.box{{padding:18px;background:#eef6fa;border-radius:10px;margin:14px 0}}small{{color:#607080}}</style>
   <h1>JARVIS AI — დიაგნოსტიკის ანგარიში</h1><small>შექმნილია: {safe(datetime.now().strftime("%Y-%m-%d %H:%M"))}</small>
@@ -2359,7 +2359,7 @@ class Jarvis:
   for number,title,details,tool in rows:
    steps.append({"title":str(title)[:160],"details":f"AI Core plan #{plan_id} | Suggested module: {tool}\n{details or ''}"[:2000]})
   wid=self.create_workflow_record(f"AI Core: {plan[0][:100]}",f"Generated from AI Core plan #{plan_id}. Converted to Draft; each step needs separate approval.",steps)
-  self.log_event("cognitive_pipeline",f"AI plan #{plan_id} converted to Workflow draft #{wid}")
+  self.log_event("INFO","cognitive_pipeline",f"AI plan #{plan_id} converted to Workflow draft #{wid}")
   return wid
  def get_execution_pipeline_status(self,workflow_id):
   run=self.db.execute("SELECT name,description,status,current_step,created,updated FROM workflow_runs WHERE id=?",(int(workflow_id),)).fetchone()
@@ -2445,7 +2445,7 @@ class Jarvis:
   if row[0] not in ("Running","Paused"):return False,"ამ სტატუსიდან უსაფრთხო შეჩერება საჭირო არ არის."
   self.db.execute("UPDATE workflow_runs SET status='Paused',updated=? WHERE id=?",(now,workflow_id))
   self.db.execute("UPDATE workflow_steps SET validation_status='Review required',result=COALESCE(result,'') || ? ,updated=? WHERE workflow_id=? AND step_no=(SELECT current_step FROM workflow_runs WHERE id=?)",(f"\nRecovery review: {str(reason)[:300]}",now,workflow_id,workflow_id))
-  try:self.log_event("workflow_recovery",f"Workflow #{workflow_id} paused: {str(reason)[:250]}")
+  try:self.log_event("WARNING","workflow_recovery",f"Workflow #{workflow_id} paused: {str(reason)[:250]}")
   except Exception:pass
   self.db.commit()
   return True,"Workflow უსაფრთხოდ შეჩერდა. ავტომატური ხელახალი შესრულება არ მომხდარა."
@@ -2613,11 +2613,11 @@ class Jarvis:
    self.db.execute("INSERT INTO task_dependencies(task_id,depends_on_task_id,created) VALUES(?,?,?)",(task_id,depends_on_task_id,stamp));self.db.commit()
   except sqlite3.IntegrityError:
    self.db.rollback();raise ValueError("ეს დამოკიდებულება უკვე დამატებულია.")
-  self.log_event("task_dependency_added",f"{task_id} depends on {depends_on_task_id}")
+  self.log_event("INFO","task_dependency_added",f"{task_id} depends on {depends_on_task_id}")
   return True
  def remove_task_dependency(self,task_id,depends_on_task_id):
   cur=self.db.execute("DELETE FROM task_dependencies WHERE task_id=? AND depends_on_task_id=?",(int(task_id),int(depends_on_task_id)));self.db.commit()
-  if cur.rowcount:self.log_event("task_dependency_removed",f"{task_id} no longer depends on {depends_on_task_id}")
+  if cur.rowcount:self.log_event("INFO","task_dependency_removed",f"{task_id} no longer depends on {depends_on_task_id}")
   return bool(cur.rowcount)
  def get_task_readiness(self,task_id):
   rows=self.db.execute("SELECT t.id,t.title,t.status FROM task_dependencies d JOIN mission_tasks t ON t.id=d.depends_on_task_id WHERE d.task_id=? ORDER BY t.id",(int(task_id),)).fetchall()
@@ -3271,7 +3271,7 @@ class Jarvis:
   try:
    src=sqlite3.connect("file:"+os.path.abspath(source).replace("\\","/")+"?mode=ro",uri=True,timeout=20)
    src.backup(self.db)
-   self.db.commit();self.init_db();self.ensure_tables();self.epoch+=1
+   self.db.commit();self.init_db();self.ensure_tables();self.epoch+=1;self.session=[]
    self.log_event("WARNING","Backup","Database restored from "+os.path.basename(source)+"; safety copy: "+os.path.basename(safety))
    return True,"აღდგენა დასრულდა. წინა მონაცემების ასლი: "+safety
   except Exception as exc:
@@ -3511,7 +3511,7 @@ class Jarvis:
    self.security_center()
   def clear_history():
    if not messagebox.askyesno("Clear chat history","წავშალო JARVIS-ის შენახული საუბრის ისტორია? ეს მოქმედება შეუქცევადია."):return
-   self.chat_history=[];self.epoch+=1
+   self.chat_history=[];self.epoch+=1;self.session=[]
    self.db.execute("DELETE FROM chat_history");self.db.commit()
    self.audit_security_event("Chat history cleared","Local chat_history table cleared")
    messagebox.showinfo("Privacy","საუბრის ისტორია გასუფთავებულია.")
