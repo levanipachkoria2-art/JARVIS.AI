@@ -1,0 +1,13 @@
+pyinstaller==6.16.0
+psutil==7.0.0
+Pillow==11.3.0
+reportlab==4.4.3
+numpy==1.26.4
+vosk==0.3.45
+sounddevice==0.5.3
+sherpa-onnx==1.12.29
+mediapipe==0.10.32
+opencv-contrib-python==4.11.0.86
+pywin32==311
+pystray==0.19.5
+pyflakes==3.4.0
