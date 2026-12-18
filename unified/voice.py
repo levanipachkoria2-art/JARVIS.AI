@@ -76,6 +76,8 @@ class Speech:
         self.tts_lock=threading.Lock()
         self.cancel_audio=threading.Event()
         self.stamp=0
+        self.clap=False
+        self.level=0.
 
     def cancel(self):
         self.stop.set()
@@ -113,6 +115,9 @@ class Speech:
             start=time.monotonic()
             armed=0
             muted=False
+            import numpy as np
+            last=0.
+            noise=.01
             with sd.RawInputStream(samplerate=rate,channels=1,dtype='int16',blocksize=max(1024,rate//10)) as stream:
                 post("mic","მითხარი „ჯარვის“" if wake else "გისმენ…")
                 while not self.stop.is_set():
@@ -130,6 +135,19 @@ class Speech:
                         armed=0
                         post("mic","მითხარი „ჯარვის“")
                         rec.Reset()
+                    samples=np.frombuffer(data,dtype=np.int16).astype(np.float32)/32768
+                    rms=float(np.sqrt(np.mean(samples*samples)))
+                    self.level=min(1.,max(self.level*.6,rms*7))
+                    impact=np.max(np.abs(samples))>.27 and rms>max(.028,noise*3.5)
+                    noise=.93*noise+.07*min(.09,rms)
+                    if wake and self.clap and impact and now-last>.18:
+                        if .18<now-last<.72:
+                            last=0
+                            armed=now+12
+                            post("wake","გისმენ…")
+                            rec.Reset()
+                            continue
+                        last=now
                     complete=rec.AcceptWaveform(bytes(data))
                     expired=not wake and now-start>15
                     if not complete and not expired:continue
@@ -152,7 +170,9 @@ class Speech:
                     post("mic","მითხარი „ჯარვის“")
         except Exception as exc:
             post("mic_error","მიკროფონი ვერ ჩაირთო. შეამოწმე Windows-ის წვდომა და მოწყობილობა. "+str(exc)[:155])
-        finally:post("mic_done",None)
+        finally:
+            self.level=0
+            post("mic_done",None)
 
     def speak(self,text,voice,azure):
         if self.busy.is_set() or not text or voice=="off":return
