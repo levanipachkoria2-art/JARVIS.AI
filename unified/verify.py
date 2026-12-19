@@ -27,7 +27,11 @@ def router():
     assert engine.route("2**6000000")[1]!="0"
     assert engine.route("hey jarvis please talk")[1]=="please talk"
     assert engine.route("მოძებნე a&b")[1].endswith("a%26b")
-    return len(pairs)+6
+    for words,minutes in [("თხუთმეტ წუთში",15),("ნახევარ საათში",30),("ერთნახევარ საათში",90),("ორ საათში",120),("ოცდა ხუთ წუთში",25),("ორმოცდახუთი წუთში",45),("ხვალ 09:30-ზე",1290),("12:00",1440),("დღეს 14:05",125)]:
+        assert engine.route("ჯარვის, შემახსენე "+words+" Test",now)==("remind",(now+timedelta(minutes=minutes),"Test")),words
+    for invalid in ["დღეს 08:00 ტესტი","25:66 ტესტი","ხვალ","0 წუთში ტესტი","ხუთ წუთში","9999 საათში ტესტი"]:
+        assert engine.route("შემახსენე "+invalid,now)[0]=="reply",invalid
+    return len(pairs)+21
 
 def workshop(app,folder):
     with app.db:
