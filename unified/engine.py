@@ -64,6 +64,40 @@ def calculate(raw):
         return val
     return format(number(expr.body),".12g")
 
+# Vosk returns Georgian number words, often with the attributive ending.
+def _numbers():
+    units="ერთი ორი სამი ოთხი ხუთი ექვსი შვიდი რვა ცხრა ათი თერთმეტი თორმეტი ცამეტი თოთხმეტი თხუთმეტი თექვსმეტი ჩვიდმეტი თვრამეტი ცხრამეტი".split()
+    words={}
+    def add(word,n):
+        words[word]=n
+        if word.endswith("ი"):words[word[:-1]]=n
+    for i,unit in enumerate(units,1):add(unit,i)
+    for i,stem in enumerate(("ოცი","ორმოცი","სამოცი","ოთხმოცი"),1):
+        add(stem,i*20)
+        for j,u in enumerate(units,1):add(stem[:-1]+"და"+u,i*20+j)
+    add("ასი",100)
+    return words
+
+NUMBERS=_numbers()
+
+def spoken_alert(src,now):
+    m=re.fullmatch(r"შემახსენე\s+(.{1,48}?)\s*(წუთში|საათში)[,\s]+(.+)",src)
+    if m:
+        value="".join(m[1].split())
+        n=int(value) if re.fullmatch(r"\d{1,4}",value) else NUMBERS.get(value,0)
+        minutes=n*(60 if m[2]=="საათში" else 1)
+        if value in ("ნახევარ","ნახევარი","ერთნახევარ","ერთნახევარი") and m[2]=="საათში":
+            minutes=90 if value.startswith("ერთ") else 30
+        if 1<=minutes<=525600 and m[3].strip():
+            return "remind",(now+timedelta(minutes=minutes),m[3].strip())
+    m=re.fullmatch(r"შემახსენე\s+(?:(დღეს|ხვალ)\s+)?(\d{1,2}):(\d{2})(?:-ზე)?[,\s]+(.+)",src)
+    if m and int(m[2])<24 and int(m[3])<60 and m[4].strip():
+        due=now.replace(hour=int(m[2]),minute=int(m[3]),second=0,microsecond=0)
+        if m[1]=="ხვალ" or (not m[1] and due<=now):due+=timedelta(days=1)
+        if due>now:return "remind",(due,m[4].strip())
+        return "reply","დღევანდელი დრო გასულია. მიუთითე მომავალი დრო."
+    return "reply","დრო ან ტექსტი ვერ გავიგე. სცადე „შემახსენე ხუთ წუთში დარეკვა“ ან „შემახსენე ხვალ 09:30-ზე შეკვეთა“."
+
 def route(message,now=None):
     now=now or datetime.now()
     src=WAKE.sub("",message.strip(),count=1).strip()
@@ -87,7 +121,8 @@ def route(message,now=None):
                 url=("https://www.youtube.com/results?search_query=" if kind=="youtube" else "https://www.google.com/search?q=")
                 return "url",url+urllib.parse.quote_plus(arg)
             return kind,arg
-    m=re.fullmatch(r"(?:შემახსენე|remind me(?: in)?)\s+(\d{1,4})\s*(წუთში|საათში|minutes?|hours?)\s+(.+)",src,re.I)
+    if re.match(r"^შემახსენე(?:\s|$)",src):return spoken_alert(src,now)
+    m=re.fullmatch(r"(?:remind me(?: in)?)\s+(\d{1,4})\s*(წუთში|საათში|minutes?|hours?)\s+(.+)",src,re.I)
     if m:
         mins=int(m[1])*(60 if m[2].lower().startswith(("საათ","hour")) else 1)
         if not 1<=mins<=525600:return "reply","მიუთითე დრო ერთი წუთიდან ერთ წლამდე."
