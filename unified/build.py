@@ -21,7 +21,9 @@ assets=HERE/'assets'
 assets.mkdir(exist_ok=True)
 (assets/'jarvis.ico').unlink(missing_ok=True)
 visual.logo().save(assets/'jarvis.ico',sizes=[(n,n) for n in [16,24,32,48,64,128,256]])
-pins={}
+pins={"vosk-model-small-ka-0.42.zip":"a4aa25c879c479428694d6839bbdfcaf1e879361f34f6a9301d750e95cc63b6d",
+      "vosk-model-small-en-us-0.15.zip":"30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498",
+      "hand_landmarker.task":"fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1"}
 def fetch(url,target):
     print('Fetch',target.name)
     for attempt in range(3):
